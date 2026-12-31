@@ -1,0 +1,13 @@
+{
+  "framework": null,
+  "installCommand": "bash scripts/vercel-install.sh",
+  "buildCommand": "NODE_OPTIONS=--max-old-space-size=6144 yarn workspace @safe-global/web build",
+  "outputDirectory": "apps/web/out",
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/bubble-proxy/:path*",
+      "destination": "https://proxy.testnet.bubble.sodalabs.xyz/:path*"
+    }
+  ]
+}

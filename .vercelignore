@@ -1,0 +1,13 @@
+# Speed up Vercel uploads — web static export does not need these.
+apps/mobile
+apps/web-tanstack
+apps/tx-builder
+apps/web/cypress
+apps/web/e2e
+apps/web/.next
+apps/web/out
+**/node_modules
+**/.turbo
+**/coverage
+**/.storybook
+**/storybook-static

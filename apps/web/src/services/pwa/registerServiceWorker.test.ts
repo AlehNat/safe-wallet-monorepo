@@ -58,11 +58,18 @@ describe('registerServiceWorker', () => {
     expect(register).not.toHaveBeenCalled()
   })
 
-  it('logs a warning and does nothing when serviceWorker is supported but window.workbox is unavailable', async () => {
-    setServiceWorkerSupport(true)
+  it('unregisters leftover workers when serviceWorker is supported but window.workbox is unavailable', async () => {
+    const unregister = jest.fn().mockResolvedValue(true)
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: {
+        getRegistrations: jest.fn().mockResolvedValue([{ unregister }]),
+      },
+      configurable: true,
+    })
 
     await expect(registerServiceWorker()).resolves.toBeUndefined()
 
+    expect(unregister).toHaveBeenCalledTimes(1)
     expect(logger.warn).toHaveBeenCalledWith('Service worker registration skipped: window.workbox is unavailable')
   })
 
