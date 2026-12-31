@@ -42,13 +42,15 @@ const withPWA = withPWAInit({
   dest: 'public',
   workboxOptions: {
     mode: 'production',
+    // Static export never emits this Next route; precaching it throws bad-precaching-response.
+    exclude: [/dynamic-css-manifest\.json$/, /middleware-manifest\.json$/],
   },
   reloadOnOnline: false,
   // We register the SW ourselves in `useRegisterServiceWorker` so registration
   // failures are caught and logged instead of thrown uncaught. See WA-2949.
   register: false,
   publicExcludes: [],
-  buildExcludes: [/./],
+  buildExcludes: [/./, /dynamic-css-manifest\.json$/, /middleware-manifest\.json$/],
   customWorkerSrc: SERVICE_WORKERS_PATH,
   // Prefer InjectManifest for Web Push
   swSrc: `${SERVICE_WORKERS_PATH}/index.ts`,
@@ -81,11 +83,18 @@ if (process.env.VISUAL_REGRESSION_BUILD === 'true') {
   appVersion = 'istest' // UI prepends 'v' → displays 'vistest'
 }
 
+const isDev = process.env.NODE_ENV !== 'production'
+const bubbleProxyUrl = (
+  process.env.NEXT_PUBLIC_BUBBLE_PROXY_URL || 'https://proxy.testnet.bubble.sodalabs.xyz'
+).replace(/\/+$/, '')
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'export', // static site export
+  // Keep static export for production builds. In `next dev`, skip it so `/bubble-proxy`
+  // rewrites can reach the Bubble MPC proxy (it does not send CORS headers).
+  ...(isDev ? {} : { output: 'export' }),
 
-  transpilePackages: ['@safe-global/store', '@safe-global/theme'],
+  transpilePackages: ['@safe-global/store', '@safe-global/theme', 'soda-sdk', 'node-forge'],
   images: {
     unoptimized: true,
   },
@@ -97,16 +106,44 @@ const nextConfig = {
     VISUAL_REGRESSION_BUILD: process.env.VISUAL_REGRESSION_BUILD || '',
   },
 
+  ...(isDev
+    ? {
+        async rewrites() {
+          return [
+            {
+              source: '/bubble-proxy/:path*',
+              destination: `${bubbleProxyUrl}/:path*`,
+            },
+          ]
+        },
+      }
+    : {}),
+
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
   reactStrictMode: false,
-  productionBrowserSourceMaps: true,
+  // Source maps blow past the 8 GB Vercel build machine during static export of this app.
+  productionBrowserSourceMaps: !process.env.VERCEL,
   eslint: {
     dirs: ['src', 'cypress'],
+    // Vercel build machines choke on full-repo lint during `next build`; CI/local verify covers it.
+    ignoreDuringBuilds: Boolean(process.env.VERCEL),
+  },
+  typescript: {
+    // Same rationale — type-check via `yarn type-check` / verify, not inside the static export build.
+    ignoreBuildErrors: Boolean(process.env.VERCEL),
   },
   ...(isProd || enableExperimentalOptimizations
     ? {
         experimental: {
           optimizePackageImports: ['lodash', 'date-fns', '@gnosis.pm/zodiac'],
+          // Keep static-export workers serial on Vercel to avoid OOM hangs around ~50/68 pages.
+          ...(process.env.VERCEL
+            ? {
+                cpus: 1,
+                staticGenerationMaxConcurrency: 1,
+                staticGenerationMinPagesPerWorker: 1,
+              }
+            : {}),
         },
       }
     : {}),
@@ -140,6 +177,13 @@ const nextConfig = {
       ...config.resolve.alias,
       'bn.js': path.resolve('../../node_modules/bn.js/lib/bn.js'),
       'mainnet.json': path.resolve('../..node_modules/@ethereumjs/common/dist.browser/genesisStates/mainnet.json'),
+    }
+
+    config.resolve.fallback = {
+      ...config.resolve.fallback,
+      fs: false,
+      net: false,
+      tls: false,
     }
 
     if (dev) {
@@ -180,7 +224,21 @@ const withMDX = isRspack
       },
     })
 
-const shouldEnablePWA = isProd || enablePWA
+const shouldEnablePWA = (isProd || enablePWA) && !process.env.VERCEL
+// Stale public/sw.js from a prior PWA build is still copied into `out/` when PWA is off.
+if (!shouldEnablePWA) {
+  const { unlinkSync, readdirSync, existsSync } = await import('fs')
+  const publicDir = path.join(__dirname, 'public')
+  if (existsSync(publicDir)) {
+    for (const name of readdirSync(publicDir)) {
+      if (/^(sw\.js|work.*\.js|fallback-.*\.js)$/.test(name) || (/^work/i.test(name) && name.endsWith('.map'))) {
+        try {
+          unlinkSync(path.join(publicDir, name))
+        } catch {}
+      }
+    }
+  }
+}
 let config = shouldEnablePWA ? withPWA(withMDX(nextConfig)) : withMDX(nextConfig)
 if (withRspack) config = withRspack(config)
 export default withBundleAnalyzer({ enabled: process.env.ANALYZE === 'true' })(config)
