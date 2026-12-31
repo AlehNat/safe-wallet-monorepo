@@ -8,6 +8,7 @@ import { useVisibleBalances } from '@/hooks/useVisibleBalances'
 import { InfoTooltip } from '@/components/common/InfoTooltip'
 import { useNativeTokenDisplay } from '@/hooks/useNativeTokenDisplay'
 import { TokenType } from '@safe-global/store/gateway/types'
+import { isLocalOnlyChain } from '@/config/localChains'
 
 const TotalAssetValue = ({
   fiatTotal,
@@ -30,6 +31,9 @@ const TotalAssetValue = ({
   const hasOtherBalances =
     balances.items.length > 1 ||
     (balances.items.length === 1 && balances.items[0]?.tokenInfo.type !== TokenType.NATIVE_TOKEN)
+  const localClearToken = isLocalOnlyChain(safe.chainId)
+    ? (balances.items.find((item) => item.tokenInfo.type === TokenType.ERC20) ?? balances.items[0])
+    : undefined
 
   return (
     <div>
@@ -40,7 +44,13 @@ const TotalAssetValue = ({
       <div className="flex flex-row items-end justify-between">
         <div className={`m-0 font-semibold leading-[1.2] ${fontSizeClass}`}>
           {safe.deployed ? (
-            fiatTotal !== undefined ? (
+            localClearToken ? (
+              <TokenAmount
+                value={localClearToken.balance}
+                decimals={localClearToken.tokenInfo.decimals}
+                tokenSymbol={localClearToken.tokenInfo.symbol}
+              />
+            ) : fiatTotal !== undefined ? (
               <>
                 <FiatValue value={fiatTotal} precise />
               </>

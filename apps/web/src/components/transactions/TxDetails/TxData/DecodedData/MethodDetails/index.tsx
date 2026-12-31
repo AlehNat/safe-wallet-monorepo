@@ -5,6 +5,9 @@ import { isAddress, isArrayParameter, isByte } from '@/utils/transaction-guards'
 import { Typography } from '@/components/ui/typography'
 import { Value } from '@/components/transactions/TxDetails/TxData/DecodedData/ValueArray'
 import { HexEncodedData } from '@/components/transactions/HexEncodedData'
+import { ConfidentialFeature, getConfidentialConfig } from '@/features/confidential'
+import { useLoadFeature } from '@/features/__core__'
+import { sameAddress } from '@safe-global/utils/utils/addresses'
 
 type MethodDetailsProps = {
   data: DataDecoded
@@ -12,9 +15,20 @@ type MethodDetailsProps = {
   addressInfoIndex?: {
     [key: string]: AddressInfo
   } | null
+  contractAddress?: string
 }
 
-export const MethodDetails = ({ data, addressInfoIndex, hexData }: MethodDetailsProps): ReactElement | null => {
+export const MethodDetails = ({
+  data,
+  addressInfoIndex,
+  hexData,
+  contractAddress,
+}: MethodDetailsProps): ReactElement | null => {
+  const confidential = useLoadFeature(ConfidentialFeature)
+  const isPrivateSpend =
+    confidential.$isReady &&
+    ['confidentialTransfer', 'unwrap'].includes(data.method) &&
+    sameAddress(contractAddress, getConfidentialConfig().privateErc20)
   const showHexData = data.method === 'fallback' && !data.parameters?.length && hexData
   if (!data.parameters?.length) {
     return (
@@ -43,12 +57,16 @@ export const MethodDetails = ({ data, addressInfoIndex, hexData }: MethodDetails
           </div>
         )
 
+        const inlineValue = generateDataRowValue(param.value as string, inlineType, true, addressEx)
+
         return (
           <TxDataRow key={`${data.method}_param-${index}`} title={title}>
             {isArrayValueParam ? (
               <Value method={data.method} type={param.type} value={param.value as string} />
+            ) : isPrivateSpend && param.name === 'encryptedAmount' ? (
+              <confidential.EncryptedAmount handle={param.value as string}>{inlineValue}</confidential.EncryptedAmount>
             ) : (
-              generateDataRowValue(param.value as string, inlineType, true, addressEx)
+              inlineValue
             )}
           </TxDataRow>
         )

@@ -2,6 +2,9 @@ import type { QueuedItemPage } from '@safe-global/store/gateway/AUTO_GENERATED/t
 import { cgwApi } from '@safe-global/store/gateway/AUTO_GENERATED/transactions'
 import { getStoreInstance } from '@/store'
 import { getModuleTransactions, getTransactionHistory } from '@/utils/transactions'
+import { getLocalChain, isLocalOnlyChain } from '@/config/localChains'
+import { fetchLocalChainTxHistory } from '@/services/onchain/txHistory'
+import { fetchLocalChainTxQueue } from '@/services/onchain/txQueue'
 
 export const getTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
@@ -12,6 +15,13 @@ export const getTxHistory = (
   hideImitationTxs: boolean,
   pageUrl?: string,
 ) => {
+  // Staging/prod CGW does not index Arbitrum Sepolia — read ExecutionSuccess from RPC.
+  if (isLocalOnlyChain(chainId)) {
+    const chain = getLocalChain(chainId)
+    if (!chain) return Promise.resolve({ results: [], next: null, previous: null })
+    return fetchLocalChainTxHistory(chain, safeAddress)
+  }
+
   return getTransactionHistory(
     chainId,
     safeAddress,
@@ -40,6 +50,10 @@ export const getTransactionQueue = async (
   options?: { trusted?: boolean; cursor?: string },
   pageUrl?: string,
 ): Promise<QueuedItemPage> => {
+  if (isLocalOnlyChain(chainId)) {
+    return fetchLocalChainTxQueue(chainId, safeAddress)
+  }
+
   const store = getStoreInstance()
 
   // If pageUrl is provided, parse cursor from it; otherwise use options.cursor directly

@@ -9,14 +9,19 @@ import { BRAND_NAME, CONFIG_SERVICE_KEY } from '@/config/constants'
 import { Spinner } from '@/components/ui/spinner'
 
 const Accounts: NextPage = () => {
-  const { MyAccounts, MyAccountsV2 } = useLoadFeature(MyAccountsFeature)
+  const { MyAccounts, MyAccountsV2, $isDisabled, $isReady } = useLoadFeature(MyAccountsFeature)
   const { isLoading } = useGetChainsConfigV2Query(CONFIG_SERVICE_KEY)
   const isRedesignEnabled = useHasFeature(FEATURES.WELCOME_ACCOUNTS_REDESIGN)
 
   const isFlagResolved = !isLoading && isRedesignEnabled !== undefined
 
   const renderAccounts = () => {
-    if (!isFlagResolved) {
+    if ($isDisabled) {
+      return (
+        <p className="text-muted-foreground my-6 text-center text-sm">My accounts is not enabled on this network.</p>
+      )
+    }
+    if (!isFlagResolved || !$isReady) {
       return (
         <div className="flex w-full justify-center py-16">
           <Spinner className="text-muted-foreground size-6" />

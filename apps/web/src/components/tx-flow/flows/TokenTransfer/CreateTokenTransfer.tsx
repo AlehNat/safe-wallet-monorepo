@@ -25,6 +25,7 @@ import { SafeTxContext } from '@/components/tx-flow/SafeTxProvider'
 import { useHasPermission } from '@/permissions/hooks/useHasPermission'
 import { Permission } from '@/permissions/config'
 import { ZERO_ADDRESS } from '@safe-global/utils/utils/constants'
+import { sameAddress } from '@safe-global/utils/utils/addresses'
 import RecipientRow from './RecipientRow'
 import { SafeAppsName } from '@/config/constants'
 import { useRemoteSafeApps } from '@/hooks/safe-apps/useRemoteSafeApps'
@@ -118,6 +119,27 @@ const CreateTokenTransfer = ({ txNonce }: CreateTokenTransferProps): ReactElemen
   )
 
   const type = watch(MultiTransfersFields.type)
+
+  // "New transaction → Send tokens" defaults to native ETH (ZERO_ADDRESS). On Arb Sepolia the
+  // Safe often has 0 ETH while clear USDC sits in balances[0] — auto-select that so Amount
+  // validation matches Total balance.
+  useEffect(() => {
+    if (!balancesItems.length) return
+    const recipients = formMethods.getValues(MultiTokenTransferFields.recipients) || []
+    let changed = false
+    const next = recipients.map((row) => {
+      if (row.tokenAddress !== ZERO_ADDRESS) return row
+      const native = balancesItems.find((item) => sameAddress(item.tokenInfo.address, ZERO_ADDRESS))
+      if (native && BigInt(native.balance || 0) > 0n) return row
+      const fallback = balancesItems.find((item) => !sameAddress(item.tokenInfo.address, ZERO_ADDRESS))
+      if (!fallback) return row
+      changed = true
+      return { ...row, [TokenTransferFields.tokenAddress]: fallback.tokenInfo.address }
+    })
+    if (changed) {
+      formMethods.setValue(MultiTokenTransferFields.recipients, next, { shouldValidate: true })
+    }
+  }, [balancesItems, formMethods])
 
   const {
     fields: recipientFields,

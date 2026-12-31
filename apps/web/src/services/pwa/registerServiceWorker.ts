@@ -18,8 +18,11 @@ export const registerServiceWorker = async (): Promise<void> => {
   if (typeof window === 'undefined') return
 
   if (!window.workbox) {
-    // next-pwa always assigns `window.workbox` when `serviceWorker` is supported,
-    // so reaching this means SW registration silently broke for every user.
+    // next-pwa always assigns `window.workbox` when `serviceWorker` is supported.
+    // Without it (e.g. static-export / Vercel builds with PWA off), drop any leftover
+    // registration so a prior build's workbox precache cannot keep throwing 404s.
+    const registrations = await navigator.serviceWorker.getRegistrations()
+    await Promise.all(registrations.map((registration) => registration.unregister()))
     logger.warn('Service worker registration skipped: window.workbox is unavailable')
     return
   }

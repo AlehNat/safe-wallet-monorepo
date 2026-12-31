@@ -8,18 +8,18 @@ import useChains, { useChain, useHasFeature } from './useChains'
 import * as store from '@/store'
 import * as gateway from '@safe-global/store/gateway'
 import * as useChainIdModule from './useChainId'
+import { ARBITRUM_SEPOLIA_CHAIN_ID } from '@/config/localChains'
 
 /**
  * Override *behaviour* is covered where it lives, in
  * `features/feature-flag-overrides/hooks/useChainOverrides.test.ts`. What is left here is the
  * wiring: proof that both paths out of this file — the `configs` array and the single-chain
  * `useChain`/`useCurrentChain`/`useHasFeature` chain — actually run through those hooks.
+ *
+ * This fork exposes Arbitrum Sepolia only; tests assert against that single supported chain.
  */
 describe('useChains override wiring', () => {
-  // The wiring is chain-agnostic; all these ids have to be is different from each other. Drawn from
-  // disjoint ranges so that holds by construction rather than by luck — `OTHER_CHAIN_ID` is the
-  // second entry in the configs array, and the id the config service was never told about.
-  const CHAIN_ID = faker.number.int({ min: 1, max: 999 }).toString()
+  const CHAIN_ID = ARBITRUM_SEPOLIA_CHAIN_ID
   const OTHER_CHAIN_ID = faker.number.int({ min: 1000, max: 1999 }).toString()
 
   const mockChains = (chains: Chain[]) => {
@@ -31,8 +31,6 @@ describe('useChains override wiring', () => {
 
   const chainWith = (chainId: string, features: string[]) => ({ chainId, features }) as unknown as Chain
 
-  // Which flag is overridden is irrelevant to the wiring under test, so it is drawn per test rather
-  // than hardcoded.
   const pickFeature = (): FEATURES => faker.helpers.arrayElement(Object.values(FEATURES))
 
   beforeEach(() => {
@@ -42,15 +40,15 @@ describe('useChains override wiring', () => {
 
   afterEach(() => jest.restoreAllMocks())
 
-  it('applies overrides to the configs array', () => {
+  it('exposes only Arbitrum Sepolia and applies overrides', () => {
     const overridden = pickFeature()
     mockChains([chainWith(CHAIN_ID, []), chainWith(OTHER_CHAIN_ID, [])])
     jest.spyOn(store, 'useAppSelector').mockReturnValue({ [overridden]: true })
 
     const { result } = renderHook(() => useChains())
 
-    expect(result.current.configs).toHaveLength(2)
-    expect(result.current.configs.every((chain) => chain.features.includes(overridden))).toBe(true)
+    expect(result.current.configs.map((chain) => chain.chainId)).toEqual([CHAIN_ID])
+    expect(result.current.configs[0]?.features.includes(overridden)).toBe(true)
   })
 
   it('reflects a forced-on override', () => {
@@ -68,10 +66,7 @@ describe('useChains override wiring', () => {
     expect(result.current).toBe(false)
   })
 
-  // `useChain` wraps its chain in a one-element array for the array-only override hook. These pin
-  // the two things that wrapping could get wrong: a missing chain must not become a truthy element,
-  // and the array must not be rebuilt per render or every downstream memo would be invalidated.
-  it('returns undefined for a chain the config service does not know', () => {
+  it('returns undefined for a chain that is not Arbitrum Sepolia', () => {
     jest.spyOn(store, 'useAppSelector').mockReturnValue({ [pickFeature()]: true })
 
     const { result } = renderHook(() => useChain(OTHER_CHAIN_ID))

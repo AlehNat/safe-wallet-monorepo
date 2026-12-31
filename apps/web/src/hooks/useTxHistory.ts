@@ -8,6 +8,7 @@ import { fetchFilteredTxHistory, useTxFilter } from '@/utils/tx-history-filter'
 import { getTxHistory } from '@/services/transactions'
 import { selectSettings } from '@/store/settingsSlice'
 import { useHasFeature } from './useChains'
+import { isLocalOnlyChain } from '@/config/localChains'
 
 import { FEATURES } from '@safe-global/utils/utils/chains'
 
@@ -35,6 +36,11 @@ const useTxHistory = (
   const [page, error, loading] = useAsync<TransactionItemPage>(
     () => {
       if (!(filter || pageUrl)) return
+
+      // Local-only chains have no CGW filters — reuse the RPC history page.
+      if (isLocalOnlyChain(chainId)) {
+        return getTxHistory(chainId, safeAddress, hideUntrustedTxs, hideImitationTxs)
+      }
 
       return (
         filter

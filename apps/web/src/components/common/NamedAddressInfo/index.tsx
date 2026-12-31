@@ -9,6 +9,7 @@ import { useAddressResolver } from '@/hooks/useAddressResolver'
 import { useContractsGetContractV1Query as useGetContractQuery } from '@safe-global/store/gateway/AUTO_GENERATED/contracts'
 import { isSmartContract } from '@/utils/wallets'
 import useAsync from '@safe-global/utils/hooks/useAsync'
+import { isLocalOnlyChain } from '@/config/localChains'
 
 const THIS_SAFE_ACCOUNT = 'This Safe account'
 const UNVERIFIED_CONTRACT = 'Unverified contract'
@@ -34,7 +35,7 @@ export function useAddressName(
   const shouldFetchContract = !noContractName && !displayName && address && isAddress(address)
   const isContract = useIsContractAddress(shouldFetchContract ? address : undefined)
 
-  const shouldFetchContractData = shouldFetchContract && isContract
+  const shouldFetchContractData = Boolean(shouldFetchContract && isContract && !isLocalOnlyChain(chainId))
   const { data: contract } = useGetContractQuery(
     { chainId, contractAddress: address as string },
     { skip: !shouldFetchContractData },
