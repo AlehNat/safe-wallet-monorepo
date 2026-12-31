@@ -1,6 +1,8 @@
 import type { TransactionDetails } from '@safe-global/store/gateway/AUTO_GENERATED/transactions'
 import { cgwApi } from '@safe-global/store/gateway/AUTO_GENERATED/transactions'
 import { getStoreInstance } from '@/store'
+import { getLocalChain, isLocalOnlyChain } from '@/config/localChains'
+import { fetchLocalChainTxDetails, type LocalTxDetailsHints } from '@/services/onchain/txDetails'
 
 /**
  * Fetch transaction details from the gateway using RTK Query.
@@ -12,7 +14,17 @@ import { getStoreInstance } from '@/store'
  * @returns The transaction details
  * @throws Error if the store is not initialized or if the request fails
  */
-export const getTransactionDetails = async (chainId: string, txId: string): Promise<TransactionDetails> => {
+export const getTransactionDetails = async (
+  chainId: string,
+  txId: string,
+  hints?: LocalTxDetailsHints,
+): Promise<TransactionDetails> => {
+  if (isLocalOnlyChain(chainId)) {
+    const chain = getLocalChain(chainId)
+    if (!chain) throw new Error(`No local chain config for ${chainId}`)
+    return fetchLocalChainTxDetails(chain, txId, hints)
+  }
+
   const store = getStoreInstance()
 
   const result = await store

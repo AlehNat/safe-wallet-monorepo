@@ -7,9 +7,13 @@ import { Separator } from '@/components/ui/separator'
 import type { StepRenderProps } from '@/components/new-safe/CardStepper/useCardStepper'
 import type { LoadSafeFormData } from '@/components/new-safe/load'
 import useChainId from '@/hooks/useChainId'
+import { useCurrentChain } from '@/hooks/useChains'
 import type { NamedAddress } from '@/components/new-safe/create/types'
 import layoutCss from '@/components/new-safe/create/styles.module.css'
 import OwnerRow from '@/components/new-safe/OwnerRow'
+import useAsync from '@safe-global/utils/hooks/useAsync'
+import { isLocalOnlyChain } from '@/config/localChains'
+import { fetchSafeInfoOnChain } from '@/services/onchain/safeInfo'
 
 enum Field {
   owners = 'owners',
@@ -23,6 +27,7 @@ type FormData = {
 
 const SafeOwnerStep = ({ data, onSubmit, onBack }: StepRenderProps<LoadSafeFormData>) => {
   const chainId = useChainId()
+  const chain = useCurrentChain()
   const formMethods = useForm<FormData>({
     defaultValues: data,
     mode: 'onChange',
@@ -40,10 +45,15 @@ const SafeOwnerStep = ({ data, onSubmit, onBack }: StepRenderProps<LoadSafeFormD
     name: Field.owners,
   })
 
-  const { currentData: safeInfo } = useSafesGetSafeV1Query(
+  const { currentData: cgwSafeInfo, isError: cgwError } = useSafesGetSafeV1Query(
     { chainId, safeAddress: data.address },
     { skip: !data.address },
   )
+  const [onChainSafeInfo] = useAsync(async () => {
+    if (!chain || !data.address || cgwSafeInfo || !cgwError || !isLocalOnlyChain(chain.chainId)) return
+    return fetchSafeInfoOnChain(chain, data.address)
+  }, [chain, data.address, cgwSafeInfo, cgwError])
+  const safeInfo = cgwSafeInfo ?? onChainSafeInfo
 
   useEffect(() => {
     if (!safeInfo) return

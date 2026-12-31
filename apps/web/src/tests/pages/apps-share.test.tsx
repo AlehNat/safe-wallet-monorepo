@@ -13,6 +13,7 @@ import crypto from 'crypto'
 import type { EIP1193Provider } from '@web3-onboard/core'
 import * as useChains from '@/hooks/useChains'
 import { chainBuilder } from '@/tests/builders/chains'
+import { ARBITRUM_SEPOLIA_CHAIN_ID } from '@/config/localChains'
 
 const TX_BUILDER = 'https://apps-portal.safe.global/tx-builder'
 
@@ -20,7 +21,9 @@ describe('Share Safe App Page', () => {
   let fetchSafeAppFromManifestSpy: jest.SpyInstance<Promise<unknown>>
 
   const mockChains = [
-    chainBuilder().with({ chainId: '1', shortName: 'eth', chainName: 'Ethereum' }).build(),
+    chainBuilder()
+      .with({ chainId: ARBITRUM_SEPOLIA_CHAIN_ID, shortName: 'arb-sep', chainName: 'Arbitrum Sepolia' })
+      .build(),
     chainBuilder().with({ chainId: '5', shortName: 'gor', chainName: 'Goerli' }).build(),
   ]
 
@@ -52,6 +55,8 @@ describe('Share Safe App Page', () => {
       featured: false,
     })
 
+    const sharedApp = { ...txBuilderShareApp, chainIds: [...txBuilderShareApp.chainIds, ARBITRUM_SEPOLIA_CHAIN_ID] }
+
     // Override the default safe-apps handler for this specific test suite
     server.use(
       http.get(`${GATEWAY_URL}/v1/chains/:chainId/safe-apps`, ({ request }) => {
@@ -60,11 +65,11 @@ describe('Share Safe App Page', () => {
 
         // If filtering by URL, return the matching app
         if (appUrl && appUrl === TX_BUILDER) {
-          return HttpResponse.json([txBuilderShareApp])
+          return HttpResponse.json([sharedApp])
         }
 
         // Return the TX builder app by default for this test suite
-        return HttpResponse.json([txBuilderShareApp])
+        return HttpResponse.json([sharedApp])
       }),
     )
   })
@@ -74,7 +79,7 @@ describe('Share Safe App Page', () => {
       writable: true,
       value: {
         pathname: '/share/safe-app',
-        search: '?appUrl=https://apps-portal.safe.global/tx-builder&chain=eth',
+        search: '?appUrl=https://apps-portal.safe.global/tx-builder&chain=arb-sep',
       },
     })
 
@@ -82,14 +87,14 @@ describe('Share Safe App Page', () => {
       routerProps: {
         query: {
           appUrl: TX_BUILDER,
-          chain: 'eth',
+          chain: 'arb-sep',
         },
       },
       initialReduxState: {},
     })
 
     await waitFor(() => {
-      expect(fetchSafeAppFromManifestSpy).toHaveBeenCalledWith(TX_BUILDER, '1')
+      expect(fetchSafeAppFromManifestSpy).toHaveBeenCalledWith(TX_BUILDER, ARBITRUM_SEPOLIA_CHAIN_ID)
 
       expect(screen.getByText('Transaction Builder')).toBeInTheDocument()
       expect(
@@ -104,14 +109,14 @@ describe('Share Safe App Page', () => {
       routerProps: {
         query: {
           appUrl: TX_BUILDER,
-          chain: 'eth',
+          chain: 'arb-sep',
         },
       },
       initialReduxState: {},
     })
 
     await waitFor(() => {
-      expect(fetchSafeAppFromManifestSpy).toHaveBeenCalledWith(TX_BUILDER, '1')
+      expect(fetchSafeAppFromManifestSpy).toHaveBeenCalledWith(TX_BUILDER, ARBITRUM_SEPOLIA_CHAIN_ID)
 
       expect(screen.getByText('Connect wallet')).toBeInTheDocument()
     })
@@ -122,14 +127,14 @@ describe('Share Safe App Page', () => {
       routerProps: {
         query: {
           appUrl: TX_BUILDER,
-          chain: 'eth',
+          chain: 'arb-sep',
         },
       },
       initialReduxState: {},
     })
 
     await waitFor(() => {
-      expect(fetchSafeAppFromManifestSpy).toHaveBeenCalledWith(TX_BUILDER, '1')
+      expect(fetchSafeAppFromManifestSpy).toHaveBeenCalledWith(TX_BUILDER, ARBITRUM_SEPOLIA_CHAIN_ID)
 
       expect(screen.getByText('Try demo')).toBeInTheDocument()
     })
@@ -177,7 +182,7 @@ describe('Share Safe App Page', () => {
       writable: true,
       value: {
         pathname: '/share/safe-app',
-        search: '?appUrl=https://apps-portal.safe.global/tx-builder&chain=eth',
+        search: '?appUrl=https://apps-portal.safe.global/tx-builder&chain=arb-sep',
       },
     })
 
@@ -188,23 +193,23 @@ describe('Share Safe App Page', () => {
       address,
       provider: jest.fn() as unknown as EIP1193Provider,
       label: 'Metamask',
-      chainId: '1',
+      chainId: ARBITRUM_SEPOLIA_CHAIN_ID,
     }))
-    const mockOwnedSafes = { '1': [safeAddress] }
+    const mockOwnedSafes = { [ARBITRUM_SEPOLIA_CHAIN_ID]: [safeAddress] }
     jest.spyOn(useOwnedSafesHook, 'default').mockImplementation(() => mockOwnedSafes)
 
     render(<ShareSafeApp />, {
       routerProps: {
         query: {
           appUrl: TX_BUILDER,
-          chain: 'eth',
+          chain: 'arb-sep',
         },
       },
       initialReduxState: {},
     })
 
     await waitFor(() => {
-      expect(fetchSafeAppFromManifestSpy).toHaveBeenCalledWith(TX_BUILDER, '1')
+      expect(fetchSafeAppFromManifestSpy).toHaveBeenCalledWith(TX_BUILDER, ARBITRUM_SEPOLIA_CHAIN_ID)
 
       expect(screen.getByLabelText('Select a Safe account')).toBeInTheDocument()
     })

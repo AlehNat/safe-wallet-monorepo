@@ -3,32 +3,31 @@ import { type Chain } from '@safe-global/store/gateway/AUTO_GENERATED/chains'
 import { useGetChainsConfigV2Query } from '@safe-global/store/gateway'
 import useChainId from './useChainId'
 import { type FEATURES, hasFeature } from '@safe-global/utils/utils/chains'
-import { getRtkQueryErrorMessage } from '@/utils/rtkQuery'
 import { CONFIG_SERVICE_KEY } from '@/config/constants'
 import { useChainsWithOverrides } from '@/features/feature-flag-overrides'
+import { getLocalChain, getSupportedChains } from '@/config/localChains'
 
 const useChains = (): { configs: Chain[]; error?: string; loading?: boolean } => {
-  const { data, error, isLoading } = useGetChainsConfigV2Query(CONFIG_SERVICE_KEY)
+  // Still hit CGW so unrelated store listeners stay warm; configs themselves are local-only.
+  useGetChainsConfigV2Query(CONFIG_SERVICE_KEY)
 
-  const rawConfigs = useMemo(() => (data ? data.ids.map((id) => data.entities[id]!) : []), [data])
+  const rawConfigs = useMemo(() => getSupportedChains(), [])
   const configs = useChainsWithOverrides(rawConfigs)
 
   return useMemo(
     () => ({
       configs,
-      error: error ? getRtkQueryErrorMessage(error) : undefined,
-      loading: isLoading,
+      error: undefined,
+      loading: false,
     }),
-    [configs, error, isLoading],
+    [configs],
   )
 }
 
 export default useChains
 
 export const useChain = (chainId: string): Chain | undefined => {
-  const { data } = useGetChainsConfigV2Query(CONFIG_SERVICE_KEY)
-
-  const rawChain = data?.entities[chainId]
+  const rawChain = getLocalChain(chainId)
   const rawChains = useMemo(() => (rawChain ? [rawChain] : []), [rawChain])
 
   return useChainsWithOverrides(rawChains)[0]

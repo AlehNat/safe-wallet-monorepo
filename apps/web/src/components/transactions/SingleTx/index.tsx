@@ -19,7 +19,10 @@ import GroupLabel from '../GroupLabel'
 import { isMultisigDetailedExecutionInfo } from '@/utils/transaction-guards'
 import { useTransactionsGetTransactionByIdV1Query } from '@safe-global/store/gateway/AUTO_GENERATED/transactions'
 import { asError } from '@safe-global/utils/services/exceptions/utils'
+import useAsync from '@safe-global/utils/hooks/useAsync'
 import { useHnQueueAssessment } from '@/features/hypernative'
+import { isLocalOnlyChain } from '@/config/localChains'
+import { getTransactionDetails } from '@/utils/tx-details'
 
 const SingleTxGrid = ({ txDetails }: { txDetails: TransactionDetails }): ReactElement => {
   const tx: ModuleTransaction = makeTxFromDetails(txDetails)
@@ -45,10 +48,11 @@ const SingleTx = () => {
   const transactionId = Array.isArray(id) ? id[0] : id
   const { safe, safeAddress } = useSafeInfo()
   const { setTx } = useHnQueueAssessment()
+  const isLocal = isLocalOnlyChain(safe.chainId)
 
   const {
-    data: txDetails,
-    error,
+    data: cgwDetails,
+    error: cgwError,
     refetch,
     isUninitialized,
   } = useTransactionsGetTransactionByIdV1Query(
@@ -57,16 +61,27 @@ const SingleTx = () => {
       id: transactionId || '',
     },
     {
-      skip: !transactionId || !safe.chainId,
+      skip: isLocal || !transactionId || !safe.chainId,
     },
   )
 
-  let txDetailsError = error ? asError(error) : undefined
+  const [localDetails, localError, localLoading] = useAsync<TransactionDetails | undefined>(
+    () => {
+      if (!isLocal || !transactionId || !safe.chainId) return
+      return getTransactionDetails(safe.chainId, transactionId)
+    },
+    // Reload when the queue changes so a new signature shows up.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- txQueuedTag is the refresh signal
+    [isLocal, transactionId, safe.chainId, safe.txQueuedTag],
+    false,
+  )
+
+  const txDetails = isLocal ? localDetails : cgwDetails
+  let txDetailsError = isLocal ? localError : cgwError ? asError(cgwError) : undefined
 
   useEffect(() => {
-    if (!isUninitialized) {
-      refetch()
-    }
+    if (isLocal || isUninitialized) return
+    refetch()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safe.txHistoryTag, safe.txQueuedTag, safeAddress])
 
@@ -82,7 +97,7 @@ const SingleTx = () => {
     txDetailsError = new Error('Transaction with this id was not found in this Safe account')
   }
 
-  if (txDetailsError) {
+  if (txDetailsError && !(isLocal && localLoading && !localDetails)) {
     return <ErrorMessage error={txDetailsError}>Failed to load transaction</ErrorMessage>
   }
 
@@ -90,7 +105,6 @@ const SingleTx = () => {
     return <SingleTxGrid txDetails={txDetails} />
   }
 
-  // Loading skeleton
   return <TransactionSkeleton />
 }
 

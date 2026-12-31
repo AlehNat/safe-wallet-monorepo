@@ -1,4 +1,4 @@
-import { renderHook } from '@/tests/test-utils'
+import { act, renderHook, waitFor } from '@/tests/test-utils'
 import useLoadSafeInfo from '@/hooks/loadables/useLoadSafeInfo'
 import * as safesQueries from '@safe-global/store/gateway/AUTO_GENERATED/safes'
 import * as useSafeInfo from '@/hooks/useSafeInfo'
@@ -7,6 +7,8 @@ import * as useChains from '@/hooks/useChains'
 import * as safeAddressFromUrl from '@/hooks/useSafeAddressFromUrl'
 import * as core from '@/features/__core__'
 import * as store from '@/store'
+import { POLLING_INTERVAL } from '@/config/constants'
+import { fetchSafeInfoOnChain } from '@/services/onchain/safeInfo'
 import { Errors, logError } from '@/services/exceptions'
 import { extendedSafeInfoBuilder } from '@/tests/builders/safe'
 import { chainBuilder } from '@/tests/builders/chains'
@@ -16,6 +18,8 @@ jest.mock('@/services/exceptions', () => ({
   ...jest.requireActual('@/services/exceptions'),
   logError: jest.fn(),
 }))
+
+jest.mock('@/services/onchain/safeInfo')
 
 const mockedLogError = logError as jest.MockedFunction<typeof logError>
 
@@ -127,5 +131,61 @@ describe('useLoadSafeInfo error reporting', () => {
     renderHook(() => useLoadSafeInfo())
 
     expect(mockedLogError).not.toHaveBeenCalled()
+  })
+
+  describe('for a chain only read from RPC', () => {
+    const LOCAL_CHAIN_ID = '421614'
+    const mockedFetch = jest.mocked(fetchSafeInfoOnChain)
+    const onChainInfo = (address: string, nonce: number) =>
+      extendedSafeInfoBuilder()
+        .with({ chainId: LOCAL_CHAIN_ID, address: { value: address }, nonce })
+        .build()
+
+    beforeEach(() => {
+      jest.useFakeTimers()
+      jest.spyOn(useChainId, 'default').mockReturnValue(LOCAL_CHAIN_ID)
+      jest.spyOn(useChains, 'useCurrentChain').mockReturnValue(chainBuilder().with({ chainId: LOCAL_CHAIN_ID }).build())
+      mockQuery({ status: 404, message: 'Not found' })
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it('picks up a new nonce without a reload', async () => {
+      const first = onChainInfo(SAFE_ADDRESS, 0)
+      mockedFetch.mockResolvedValueOnce(first).mockResolvedValue({ ...first, nonce: 1 })
+      const { result } = renderHook(() => useLoadSafeInfo())
+      await waitFor(() => expect(result.current[0]?.nonce).toBe(0))
+
+      await act(() => jest.advanceTimersByTimeAsync(POLLING_INTERVAL))
+
+      expect(result.current[0]?.nonce).toBe(1)
+    })
+
+    it('keeps the same object when a poll finds no change', async () => {
+      const info = onChainInfo(SAFE_ADDRESS, 0)
+      mockedFetch.mockImplementation(async () => ({ ...info }))
+      const { result } = renderHook(() => useLoadSafeInfo())
+      await waitFor(() => expect(result.current[0]?.nonce).toBe(0))
+      const before = result.current[0]
+
+      await act(() => jest.advanceTimersByTimeAsync(POLLING_INTERVAL))
+
+      expect(mockedFetch).toHaveBeenCalledTimes(2)
+      expect(result.current[0]).toBe(before)
+    })
+
+    it('does not show the previous Safe while the next one loads', async () => {
+      mockedFetch.mockResolvedValueOnce(onChainInfo(SAFE_ADDRESS, 7)).mockReturnValue(new Promise(() => {}))
+      const { result, rerender } = renderHook(() => useLoadSafeInfo())
+      await waitFor(() => expect(result.current[0]?.nonce).toBe(7))
+
+      jest.spyOn(safeAddressFromUrl, 'useSafeAddressFromUrl').mockReturnValue(toBeHex('0x5678', 20))
+      rerender()
+
+      expect(result.current[0]).toBeUndefined()
+      expect(result.current[2]).toBe(true)
+    })
   })
 })

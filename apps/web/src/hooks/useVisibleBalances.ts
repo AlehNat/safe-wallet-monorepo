@@ -9,6 +9,7 @@ import { DUST_THRESHOLD } from '@/config/constants'
 import useSafeInfo from './useSafeInfo'
 import { useNativeTokenDisplay } from './useNativeTokenDisplay'
 import { TokenType } from '@safe-global/store/gateway/types'
+import { isLocalOnlyChain } from '@/config/localChains'
 
 const PRECISION = 18
 
@@ -80,8 +81,9 @@ export const useVisibleBalances = (): {
   const { safe } = useSafeInfo()
   const data = useBalances()
   const hiddenTokens = useHiddenTokens()
-  // Disable dust filtering for counterfactual safes
-  const hideDust = useAppSelector(selectHideDust) && safe.deployed
+  // Disable dust filtering for counterfactual safes and local-only chains
+  // (no CGW fiat prices — hide-dust would drop TestUSDC as $0).
+  const hideDust = useAppSelector(selectHideDust) && safe.deployed && !isLocalOnlyChain(safe.chainId)
   const { showNativeInBalances } = useNativeTokenDisplay()
 
   return useMemo(() => {
