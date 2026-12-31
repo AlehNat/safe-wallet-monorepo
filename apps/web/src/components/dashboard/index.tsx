@@ -20,6 +20,7 @@ import AddFundsToGetStarted from '@/components/dashboard/AddFundsBanner'
 import { useIsPositionsFeatureEnabled } from '@/features/positions'
 import { useBannerVisibility, BannerType, HnBannerForCarousel, HypernativeFeature } from '@/features/hypernative'
 import { useLoadFeature } from '@/features/__core__'
+import { ConfidentialFeature } from '@/features/confidential'
 import { StakeFeature, useIsStakingPromoBannerVisible, STAKING_PROMO_BANNER_HIDE_KEY } from '@/features/stake'
 import useLocalStorage from '@/services/local-storage/useLocalStorage'
 
@@ -29,6 +30,7 @@ const PositionsWidget = dynamic(() => import('@/features/positions/components/Po
 const Dashboard = (): ReactElement => {
   const { safe } = useSafeInfo()
   const hn = useLoadFeature(HypernativeFeature)
+  const confidential = useLoadFeature(ConfidentialFeature)
   const { NonPinnedWarning } = useLoadFeature(MyAccountsFeature)
   const showSafeApps = useHasFeature(FEATURES.SAFE_APPS)
   const supportsRecovery = useIsRecoverySupported()
@@ -52,6 +54,7 @@ const Dashboard = (): ReactElement => {
       <div className={css.dashboardGrid}>
         <div className={css.leftCol}>
           <Overview />
+          <confidential.ConfidentialPanel />
 
           {isStakingPromoBannerVisible && <StakingPromoBanner onDismiss={() => setHideStakingPromoBanner(true)} />}
 

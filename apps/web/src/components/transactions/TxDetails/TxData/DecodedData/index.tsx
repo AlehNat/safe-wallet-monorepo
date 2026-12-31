@@ -61,7 +61,12 @@ const DecodedData = ({
       {amountInWei !== '0' && <SendAmountBlock title="Value" amountInWei={amountInWei} tokenInfo={nativeTokenInfo} />}
 
       {txData.dataDecoded ? (
-        <MethodDetails data={txData.dataDecoded} hexData={txData.hexData} addressInfoIndex={txData.addressInfoIndex} />
+        <MethodDetails
+          data={txData.dataDecoded}
+          hexData={txData.hexData}
+          addressInfoIndex={txData.addressInfoIndex}
+          contractAddress={toAddress}
+        />
       ) : txData.hexData ? (
         <div data-testid="hexData" className="text-sm">
           <HexEncodedData title="Data" hexData={txData.hexData} />
