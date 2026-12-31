@@ -59,8 +59,7 @@ function LaunchScreen({ stepUpCaption }: { stepUpCaption?: string }): ReactEleme
       <div className="relative flex items-center justify-center">
         <span aria-hidden className={cn('absolute size-40 rounded-full', css.halo)} />
         <div className={css.breathe}>
-          <img src="/images/logo-no-text.svg" alt="Safe" width={72} height={72} className="size-[72px] dark:hidden" />
-          <span aria-hidden className={cn('hidden size-[72px] dark:block', css.logoDarkFill)} />
+          <img src="/images/logo-soda.png" alt="Soda" width={72} height={72} className="size-[72px] object-contain" />
         </div>
       </div>
 

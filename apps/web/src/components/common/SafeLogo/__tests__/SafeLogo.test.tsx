@@ -23,10 +23,10 @@ describe('SafeLogo', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', '/welcome')
   })
 
-  it('renders the Safe logo image with alt text and testid', () => {
+  it('renders the logo image with alt text and testid', () => {
     render(<SafeLogo />)
     const img = screen.getByTestId('logo-image')
-    expect(img).toHaveAttribute('alt', 'Safe')
+    expect(img).toHaveAttribute('alt', 'Soda')
   })
 
   it('renders the Home label pill variant with the logo', () => {
