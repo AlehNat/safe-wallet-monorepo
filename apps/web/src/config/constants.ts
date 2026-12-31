@@ -1,5 +1,6 @@
 import chains from '@safe-global/utils/config/chains'
 import { HELP_CENTER_URL } from '@safe-global/utils/config/constants'
+import { ARBITRUM_SEPOLIA_CHAIN_ID } from '@/config/localChains'
 
 type Environment = 'development' | 'production' | 'test' | 'cypress'
 
@@ -14,12 +15,12 @@ export const IS_DEV = APP_ENV === 'development'
 export const IS_TEST_E2E = APP_ENV === 'cypress' || process.env.NEXT_PUBLIC_IS_TEST_E2E === 'true'
 export const COMMIT_HASH = process.env.NEXT_PUBLIC_COMMIT_HASH || ''
 
-// default chain ID's as provided to the environment
-export const DEFAULT_TESTNET_CHAIN_ID = +(process.env.NEXT_PUBLIC_DEFAULT_TESTNET_CHAIN_ID ?? chains.sep)
-export const DEFAULT_MAINNET_CHAIN_ID = +(process.env.NEXT_PUBLIC_DEFAULT_MAINNET_CHAIN_ID ?? chains.eth)
+// This fork only supports Arbitrum Sepolia — default both env slots to it.
+export const DEFAULT_TESTNET_CHAIN_ID = +(process.env.NEXT_PUBLIC_DEFAULT_TESTNET_CHAIN_ID ?? ARBITRUM_SEPOLIA_CHAIN_ID)
+export const DEFAULT_MAINNET_CHAIN_ID = +(process.env.NEXT_PUBLIC_DEFAULT_MAINNET_CHAIN_ID ?? ARBITRUM_SEPOLIA_CHAIN_ID)
 
 // default chain ID used in the application
-export const DEFAULT_CHAIN_ID = IS_PRODUCTION ? DEFAULT_MAINNET_CHAIN_ID : DEFAULT_TESTNET_CHAIN_ID
+export const DEFAULT_CHAIN_ID = +(process.env.NEXT_PUBLIC_DEFAULT_CHAIN_ID ?? ARBITRUM_SEPOLIA_CHAIN_ID)
 
 export const GATEWAY_URL_PRODUCTION =
   process.env.NEXT_PUBLIC_GATEWAY_URL_PRODUCTION || 'https://safe-client.safe.global'

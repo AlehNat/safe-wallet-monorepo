@@ -23,6 +23,9 @@ import { selectAddedSafes } from '@/store/addedSafesSlice'
 import { LOAD_SAFE_EVENTS, trackEvent } from '@/services/analytics'
 import { AppRoutes } from '@/config/routes'
 import NextLink from 'next/link'
+import { useCurrentChain } from '@/hooks/useChains'
+import { isLocalOnlyChain } from '@/config/localChains'
+import { fetchSafeInfoOnChain } from '@/services/onchain/safeInfo'
 
 enum Field {
   name = 'name',
@@ -38,6 +41,7 @@ const networkSelectTriggerClassName = `${largeFormFieldSurfaceClassName} w-full`
 
 const SetAddressStep = ({ data, onSubmit, onBack }: StepRenderProps<LoadSafeFormData>) => {
   const currentChainId = useChainId()
+  const currentChain = useCurrentChain()
   const addedSafes = useAppSelector((state) => selectAddedSafes(state, currentChainId))
   const [triggerGetSafe] = useLazySafesGetSafeV1Query()
   const formMethods = useForm<FormData>({
@@ -69,12 +73,21 @@ const SetAddressStep = ({ data, onSubmit, onBack }: StepRenderProps<LoadSafeForm
 
     try {
       const result = await triggerGetSafe({ chainId: currentChainId, safeAddress: address }).unwrap()
-      if (!result) {
+      if (result) return
+    } catch {
+      // CGW does not index some testnets — fall back to RPC for locally injected chains.
+    }
+
+    if (currentChain && isLocalOnlyChain(currentChain.chainId)) {
+      try {
+        await fetchSafeInfoOnChain(currentChain, address)
+        return
+      } catch {
         return 'Address given is not a valid Safe account address'
       }
-    } catch (error) {
-      return 'Address given is not a valid Safe account address'
     }
+
+    return 'Address given is not a valid Safe account address'
   }
 
   const onFormSubmit = handleSubmit((data: FormData) => {

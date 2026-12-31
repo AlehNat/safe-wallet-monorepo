@@ -48,6 +48,9 @@ import { sameAddress } from '@safe-global/utils/utils/addresses'
 import DecodedData from './TxData/DecodedData'
 import { QueuedTxSimulation } from '../QueuedTxSimulation'
 import { HypernativeFeature } from '@/features/hypernative'
+import { isLocalOnlyChain } from '@/config/localChains'
+import useAsync from '@safe-global/utils/hooks/useAsync'
+import { getTransactionDetails } from '@/utils/tx-details'
 
 export const NOT_AVAILABLE = 'n/a'
 
@@ -247,24 +250,43 @@ const TxDetails = ({
 }): ReactElement => {
   const chainId = useChainId()
   const { safe } = useSafeInfo()
+  const isLocal = isLocalOnlyChain(chainId)
 
   const {
-    data: txDetailsData,
-    error,
-    isLoading: loading,
+    data: cgwDetails,
+    error: cgwError,
+    isLoading: cgwLoading,
     refetch,
     isUninitialized,
   } = useTransactionsGetTransactionByIdV1Query(
     { chainId: chainId || '', id: txSummary.id || '' },
     {
-      pollingInterval: isOpenSwapOrder(txSummary.txInfo) ? POLLING_INTERVAL : undefined,
+      skip: isLocal || !chainId || !txSummary.id,
+      pollingInterval: !isLocal && isOpenSwapOrder(txSummary.txInfo) ? POLLING_INTERVAL : undefined,
       skipPollingIfUnfocused: true,
     },
   )
 
+  const [localDetails, localError, localLoading] = useAsync<TransactionDetails>(
+    () => {
+      if (!isLocal || !chainId || !txSummary.id) return
+      return getTransactionDetails(chainId, txSummary.id, {
+        ethTxHash: txSummary.txHash,
+        nonce: isMultisigExecutionInfo(txSummary.executionInfo) ? txSummary.executionInfo.nonce : undefined,
+      })
+    },
+    [isLocal, chainId, txSummary.id, txSummary.txHash, txSummary.executionInfo],
+    false,
+  )
+
   useEffect(() => {
+    if (isLocal) return
     !isUninitialized && refetch()
-  }, [safe.txQueuedTag, refetch, txDetails, isUninitialized])
+  }, [safe.txQueuedTag, refetch, txDetails, isUninitialized, isLocal])
+
+  const txDetailsData = isLocal ? localDetails : cgwDetails
+  const loading = isLocal ? localLoading : cgwLoading
+  const error = isLocal ? localError : cgwError
 
   return (
     <Card

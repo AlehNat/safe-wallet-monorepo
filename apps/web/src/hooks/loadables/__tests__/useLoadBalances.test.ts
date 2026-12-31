@@ -1,8 +1,10 @@
-import { renderHook, waitFor } from '@/tests/test-utils'
+import { act, renderHook, waitFor } from '@/tests/test-utils'
 import useLoadBalances from '@/hooks/loadables/useLoadBalances'
 import * as useSafeInfo from '@/hooks/useSafeInfo'
 import * as useChains from '@/hooks/useChains'
 import * as store from '@/store'
+import * as onchainBalances from '@/services/onchain/balances'
+import { createPortfolioBalances } from '@safe-global/utils/hooks/portfolioBalances'
 import * as balancesQueries from '@safe-global/store/gateway/AUTO_GENERATED/balances'
 import * as portfolioQueries from '@safe-global/store/gateway/AUTO_GENERATED/portfolios'
 import * as useCounterfactualBalances from '@/features/counterfactual'
@@ -683,5 +685,31 @@ describe('useLoadBalances', () => {
         expect(result.current[0]).toBeUndefined()
       })
     })
+  })
+
+  it('reads the balances of an RPC-only chain again as soon as a refresh is requested', async () => {
+    const withBalance = (balance: string) =>
+      createPortfolioBalances({
+        ...createMockTxServiceBalances(),
+        items: [{ ...createMockTxServiceBalances().items[0], balance }],
+      })
+    const fetchBalances = jest
+      .spyOn(onchainBalances, 'fetchLocalChainBalances')
+      .mockResolvedValueOnce(withBalance('3'))
+      .mockResolvedValue(withBalance('1'))
+    jest.spyOn(useSafeInfo, 'default').mockReturnValue({
+      safe: extendedSafeInfoBuilder().with({ chainId: '421614', deployed: true }).build(),
+      safeAddress: SAFE_ADDRESS,
+      safeLoaded: true,
+      safeLoading: false,
+      safeError: undefined,
+    })
+    const { result } = renderHook(() => useLoadBalances())
+    await waitFor(() => expect(result.current[0]?.items[0]?.balance).toBe('3'))
+
+    act(() => onchainBalances.refreshLocalChainBalances())
+
+    await waitFor(() => expect(result.current[0]?.items[0]?.balance).toBe('1'))
+    expect(fetchBalances).toHaveBeenCalledTimes(2)
   })
 })

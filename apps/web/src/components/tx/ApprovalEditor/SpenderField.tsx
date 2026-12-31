@@ -4,6 +4,7 @@ import { useIsBelowMd } from '@/hooks/useMediaQuery'
 
 import css from './styles.module.css'
 import useChainId from '@/hooks/useChainId'
+import { isLocalOnlyChain } from '@/config/localChains'
 import {
   useContractsGetContractV1Query as useGetContractQuery,
   type Contract,
@@ -13,7 +14,7 @@ import { useEffect, useState } from 'react'
 
 export const SpenderField = ({ address }: { address: string }) => {
   const chainId = useChainId()
-  const shouldSkip = !address || !isAddress(address)
+  const shouldSkip = !address || !isAddress(address) || isLocalOnlyChain(chainId)
   const { data: contract } = useGetContractQuery({ chainId, contractAddress: address }, { skip: shouldSkip })
   const [spendingContract, setSpendingContract] = useState<Contract>()
 

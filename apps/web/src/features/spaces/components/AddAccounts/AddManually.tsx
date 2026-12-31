@@ -13,6 +13,8 @@ import { FormProvider, useForm } from 'react-hook-form'
 import { SPACE_EVENTS } from '@/services/analytics/events/spaces'
 import { MixpanelEventParams } from '@/services/analytics/mixpanel-events'
 import { trackEvent } from '@/services/analytics'
+import { isLocalOnlyChain } from '@/config/localChains'
+import { fetchSafeInfoOnChain } from '@/services/onchain/safeInfo'
 
 export type AddManuallyFormValues = {
   address: string
@@ -57,12 +59,21 @@ const AddManually = ({
   const validateSafeAddress = async (address: string) => {
     try {
       const result = await triggerGetSafe({ chainId, safeAddress: address }).unwrap()
-      if (!result) {
+      if (result) return
+    } catch {
+      // CGW does not index some testnets (e.g. Arbitrum Sepolia) — fall back to RPC.
+    }
+
+    if (selectedChain && isLocalOnlyChain(selectedChain.chainId)) {
+      try {
+        await fetchSafeInfoOnChain(selectedChain, address)
+        return
+      } catch {
         return 'Address given is not a valid Safe account address'
       }
-    } catch (error) {
-      return 'Address given is not a valid Safe account address'
     }
+
+    return 'Address given is not a valid Safe account address'
   }
 
   return (

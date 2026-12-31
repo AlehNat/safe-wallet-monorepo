@@ -23,7 +23,7 @@ jest.mock('@/hooks/useChains', () => ({
   __esModule: true,
   default: () => ({
     configs: [
-      { chainId: '1', chainName: 'Ethereum' },
+      { chainId: '421614', chainName: 'Arbitrum Sepolia' },
       { chainId: '137', chainName: 'Polygon' },
     ],
   }),
@@ -114,7 +114,7 @@ describe('AddContactDialog', () => {
     fireEvent.click(submitButton)
 
     await waitFor(() => {
-      expect(submit).toHaveBeenCalledWith({ name: 'Alice', address: '0xabc', chainIds: ['1', '137'] }, '42')
+      expect(submit).toHaveBeenCalledWith({ name: 'Alice', address: '0xabc', chainIds: ['421614', '137'] }, '42')
     })
   })
 
@@ -240,10 +240,10 @@ describe('AddContactDialog', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 
-  it('resolves ENS on mainnet by passing the mainnet chain to the address input', () => {
+  it('passes the default network to the address input', () => {
     render(<AddContactDialog {...baseProps} submit={jest.fn()} />)
     openDialog()
 
-    expect(screen.getByLabelText('Address or ENS')).toHaveAttribute('data-ens-chain', '1')
+    expect(screen.getByLabelText('Address or ENS')).toHaveAttribute('data-ens-chain', '421614')
   })
 })

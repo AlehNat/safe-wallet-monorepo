@@ -2,10 +2,12 @@ import { removeUndeployedSafe, selectUndeployedSafe } from '@/features/counterfa
 import { CounterfactualFeature } from '@/features/counterfactual'
 import { useLoadFeature } from '@/features/__core__'
 import { useAppDispatch, useAppSelector } from '@/store'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import isEqual from 'lodash/isEqual'
 import { useSafesGetSafeV1Query } from '@safe-global/store/gateway/AUTO_GENERATED/safes'
 import type { ExtendedSafeInfo } from '@safe-global/store/slices/SafeInfo/types'
 import useAsync, { type AsyncResult } from '@safe-global/utils/hooks/useAsync'
+import { sameAddress } from '@safe-global/utils/utils/addresses'
 import useChainId from '../useChainId'
 import useSafeInfo from '../useSafeInfo'
 import { Errors } from '@/services/exceptions'
@@ -14,6 +16,8 @@ import { POLLING_INTERVAL } from '@/config/constants'
 import { useCurrentChain } from '../useChains'
 import { useSafeAddressFromUrl } from '../useSafeAddressFromUrl'
 import { isAuthenticated, selectCfSafeSynced, selectIsStoreHydrated } from '@/store/authSlice'
+import { isLocalOnlyChain } from '@/config/localChains'
+import { fetchSafeInfoOnChain } from '@/services/onchain/safeInfo'
 
 const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
   const dispatch = useAppDispatch()
@@ -69,7 +73,35 @@ const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
 
   // Only 404s are suppressed during CF sync — real errors (500, network) must still surface.
   const isCgw404 = !!cgwError && 'status' in cgwError && cgwError.status === 404
-  const suppressCgwError = awaitingCfSync && isCgw404
+  const shouldLoadOnChain = Boolean(
+    chain && address && isLocalOnlyChain(chain.chainId) && !cgwData && !cgwLoading && !!cgwError,
+  )
+  const [onChainPollCount, setOnChainPollCount] = useState(0)
+  useEffect(() => {
+    if (!shouldLoadOnChain) return
+    const id = window.setInterval(() => setOnChainPollCount((count) => count + 1), POLLING_INTERVAL)
+    return () => window.clearInterval(id)
+  }, [shouldLoadOnChain])
+
+  const lastOnChainInfo = useRef<ExtendedSafeInfo>(undefined)
+  const [loadedOnChainData, onChainError, onChainFetching] = useAsync<ExtendedSafeInfo | undefined>(
+    async () => {
+      if (!shouldLoadOnChain || !chain || !address) return
+      const info = await fetchSafeInfoOnChain(chain, address)
+      // An unchanged poll keeps its reference so that it does not update the store
+      if (!isEqual(lastOnChainInfo.current, info)) lastOnChainInfo.current = info
+      return lastOnChainInfo.current
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shouldLoadOnChain, chain, address, onChainPollCount],
+    false,
+  )
+  const isCurrentOnChainData =
+    loadedOnChainData?.chainId === chainId && sameAddress(loadedOnChainData?.address.value, address)
+  const onChainData = isCurrentOnChainData ? loadedOnChainData : undefined
+  const onChainLoading = onChainFetching && !onChainData
+
+  const suppressCgwError = (awaitingCfSync && isCgw404) || Boolean(onChainData)
 
   // Report only when not suppressing (CF sync + 404) and no CF fallback
   const reportedCgwError =
@@ -92,7 +124,7 @@ const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
   }, [cgwData, undeployedSafe, chainId, address, dispatch])
 
   // Return stored SafeInfo between polls
-  const safeData = cgwDataWithDeployed ?? undeployedData ?? cache
+  const safeData = cgwDataWithDeployed ?? onChainData ?? undeployedData ?? cache
   // Convert RTK Query error to standard Error for AsyncResult compatibility
   const error = useMemo(() => {
     // Suppress only CGW 404 while waiting for CF sync, or when CF data exists in Redux
@@ -105,14 +137,15 @@ const useLoadSafeInfo = (): AsyncResult<ExtendedSafeInfo> => {
             : 'Failed to load safe info'
       return new Error(errorMessage)
     }
+    if (onChainError && !onChainData) return onChainError
     return undeployedSafe ? undeployedError : undefined
-  }, [cgwError, undeployedSafe, undeployedError, suppressCgwError])
+  }, [cgwError, undeployedSafe, undeployedError, suppressCgwError, onChainError, onChainData])
 
   // Only block on CF sync while we don't yet have on-chain data — a deployed
   // safe (cgwData truthy) shouldn't wait for the CF sync round-trip. Combined
   // with useCounterfactualSafeSync's bounded retry + always-settle behavior,
   // this also bounds the loading window when the CF endpoint 500s.
-  const loading = cgwLoading || (!cgwData && awaitingCfSync)
+  const loading = cgwLoading || onChainLoading || (!cgwData && !onChainData && awaitingCfSync)
 
   return useMemo(() => [safeData, error, loading], [safeData, error, loading])
 }
